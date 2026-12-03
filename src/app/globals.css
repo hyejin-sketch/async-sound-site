@@ -1,0 +1,504 @@
+@import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+
+:root {
+  --background: #fafaf8;
+  --foreground: #111111;
+  --muted: #868686;
+  --muted-2: #5b5a57;
+  /* Stepped sticky-card offset so each passed card leaves a visible band
+     stacked at the top instead of being fully covered. */
+  --peek: clamp(14px, 2.2vh, 26px);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-2: var(--muted-2);
+  --font-sans: var(--font-display), "Pretendard Variable", Pretendard, sans-serif;
+  --font-kr: "Pretendard Variable", Pretendard, var(--font-display), sans-serif;
+}
+
+html {
+  /* auto, not smooth: a global smooth scroll-behavior fights scroll-snap
+     mid-gesture and is what produced the "bounces back" symptom. Anchor
+     links opt into smooth scrolling themselves via
+     scrollIntoView({behavior:"smooth"}) in Navbar instead. */
+  scroll-behavior: auto;
+  /* proximity, not mandatory: mandatory forces a snap after every single
+     scroll operation, even a short one, which is what produced the
+     up-scroll bounce-back. proximity only pulls toward a snap point once
+     the resting position is already close to one, so normal scrolling
+     stays smooth in both directions; scroll-snap-stop:always (per
+     element, below) still keeps one card per gesture once it does
+     engage. */
+  scroll-snap-type: y proximity;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  /* clip, not hidden: overflow-x:hidden forces overflow-y to compute to
+     non-visible too (the CSS rule that keeps one axis from scrolling
+     while the other doesn't), which can turn body into its own scroll
+     container and break every descendant's position:sticky threshold
+     math against it instead of the real viewport. clip still prevents
+     horizontal bleed without establishing a scroll container. */
+  overflow-x: clip;
+}
+
+::selection {
+  background: #111111;
+  color: #ffffff;
+}
+
+.font-kr {
+  font-family: var(--font-kr);
+}
+
+.display-heading {
+  font-size: clamp(2.4rem, 6.4vw, 6rem);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+/* Smaller than .display-heading: used for the number/title inside a
+   sticky stack card, where a fixed 100svh-ish height leaves much less
+   room than Hero's free-scrolling layout for the same big display type. */
+.display-heading--card {
+  font-size: clamp(2rem, 4.8vw, 4.25rem);
+}
+
+.name-heading {
+  font-size: clamp(1.9rem, 4.6vw, 4rem);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.giant-heading {
+  font-size: clamp(3rem, 11vw, 10rem);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.card-heading {
+  font-size: clamp(1.4rem, 2.6vw, 2.5rem);
+  letter-spacing: -0.02em;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.rule-line {
+  height: 1px;
+  width: 100%;
+  background: rgba(17, 17, 17, 0.15);
+}
+
+.card-pad-x {
+  padding-left: 4.5vw;
+  padding-right: 4.5vw;
+}
+
+.section-header {
+  margin-bottom: clamp(1.25rem, 3vw, 2.5rem);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Hero — sticky, fixed copy; recedes as card 01 slides over it            */
+/* ---------------------------------------------------------------------- */
+
+.hero-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  z-index: 0;
+  --cover: 0;
+  transform: scale(calc(1 - 0.03 * var(--cover)));
+  opacity: calc(1 - 0.65 * var(--cover));
+  transition:
+    transform 400ms ease-out,
+    opacity 400ms ease-out;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  scroll-margin-top: 0;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Sticky card stack (About section)                                      */
+/* ---------------------------------------------------------------------- */
+
+.stack-wrap {
+  position: relative;
+  /* One shared backdrop root for every card's __bg blur to read from —
+     deliberately NOT on .stack-card itself (see below). */
+  isolation: isolate;
+}
+
+/* The sticky positioning box only. No transform/filter/will-change/
+   perspective/isolation here — any of those would make this element its
+   own backdrop root and cut .stack-card__bg off from the sibling card
+   behind it, which is exactly why the blur wasn't working. */
+.stack-card {
+  position: sticky;
+  /* Cards accumulate a top offset by index (--peek-n, set per card), so
+     each card passed leaves a short band of itself showing above the one
+     now covering it, instead of disappearing completely. */
+  top: calc(var(--peek) * var(--peek-n, 0));
+  /* 160svh, not just a viewport: a sticky element only stays pinned while
+     its OWN containing block (.stack-wrap, shared by the whole stack)
+     still has room below it, so this never caps how long the card can
+     stay stuck — it only paces how much scroll happens before the NEXT
+     card starts rising over it. Only the first 100svh-ish of this height
+     is ever painted (see __bg/__inner below); the rest is blank runway,
+     always below the viewport while this card is stuck. */
+  height: calc(160vh - var(--peek) * var(--peek-n, 0));
+  height: calc(160svh - var(--peek) * var(--peek-n, 0));
+  width: 100%;
+  overflow: hidden;
+  --cover: 0;
+  border-radius: clamp(20px, 2.4vw, 36px) clamp(20px, 2.4vw, 36px) 0 0;
+  /* scroll-margin-top mirrors the same peek offset used for `top`, so the
+     snap stop lands exactly where the card is actually pinned. */
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  scroll-margin-top: calc(var(--peek) * var(--peek-n, 0));
+}
+
+.stack-card:not(.stack-card--first) {
+  box-shadow: 0 -8px 20px rgba(18, 18, 18, 0.08);
+}
+
+/* Section 04's pin content plays its own 0→1 motion across a 300svh
+   scroll runway — it is not itself a single snap target. The real stop
+   points are the .snap-point markers inside .values-pin-wrap below, one
+   per motion milestone, so the triangle draw is never skipped past. */
+.stack-card--pin {
+  /* Section 04's own pin is a single 100svh-ish box (not a 160svh-tall
+     card like 01–03) inside its own 400svh wrap — reset the height
+     override above back to that. */
+  height: calc(100vh - var(--peek) * var(--peek-n, 0));
+  height: calc(100svh - var(--peek) * var(--peek-n, 0));
+  scroll-snap-align: none;
+  scroll-snap-stop: normal;
+}
+
+/* Background + blur live on their own layer, separate from any element
+   that animates transform/filter, so backdrop-filter always has a clean
+   view of whatever is painted behind it. */
+.stack-card__bg {
+  position: absolute;
+  inset: 0;
+  /* Explicit height wins over the implied bottom:0 from inset:0 (an
+     over-constrained top+bottom+height is resolved by ignoring bottom),
+     pinning this to the TOP of .stack-card's now-160svh box instead of
+     stretching to fill all of it — exactly the viewport-sized portion
+     that's ever actually visible while the card is stuck. */
+  height: calc(100vh - var(--peek) * var(--peek-n, 0));
+  height: calc(100svh - var(--peek) * var(--peek-n, 0));
+  z-index: 0;
+  pointer-events: none;
+  border-radius: clamp(20px, 2.4vw, 36px) clamp(20px, 2.4vw, 36px) 0 0;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--tint), 0.9),
+    rgba(var(--tint), 0.74),
+    rgba(var(--tint), 0.6)
+  );
+  /* Blur stays off until an IntersectionObserver confirms this card is
+     actually on screen (see StackSection/OurValues) — a sticky stack only
+     ever has ~2 cards visible at once, so this caps concurrently-blurred
+     layers at 2 instead of blurring every offscreen card too. */
+}
+
+.stack-card__bg--visible {
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+/* The recede-on-cover effect moves here (a sibling of __bg), so it never
+   shares an element with backdrop-filter. */
+.stack-card__inner {
+  position: relative;
+  z-index: 1;
+  /* Same reasoning as __bg: sized to the viewport-sized visible portion
+     of .stack-card's 160svh box, not 100% of it. A normal-flow block (not
+     absolutely positioned), so this simply sits at the card's own top. */
+  height: calc(100vh - var(--peek) * var(--peek-n, 0));
+  height: calc(100svh - var(--peek) * var(--peek-n, 0));
+  width: 100%;
+  transform: scale(calc(1 - 0.04 * var(--cover)));
+  filter: brightness(calc(1 - 0.1 * var(--cover)));
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.stack-card__progress {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 2;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: rgba(17, 17, 17, 0.5);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Section 04 — 420svh pin wrapper + vanilla rAF-driven card motion        */
+/* ---------------------------------------------------------------------- */
+
+.values-pin-wrap {
+  position: relative;
+  /* 400svh = 100svh for the pinned card itself + 3 steps of 100svh each
+     of scroll-through runway, so each step boundary falls at an exact
+     1/3, 2/3, 3/3 of the pin's own 0→1 scroll progress (see
+     STEP_BOUNDARIES in OurValues.tsx) — crossing a full screen's worth
+     of scroll is exactly what it takes to cross one step. */
+  height: 400vh;
+  height: 400svh;
+}
+
+/* Zero-height markers, positioned by % of the 400svh wrapper, that stand
+   in for the real snap stops .stack-card--pin opted out of: one per step
+   boundary, so a single "one screen" scroll lands on exactly one card's
+   step at a time. They scroll normally (not sticky), so snapping their
+   top edge to the viewport top reproduces the same wrapperTop the rAF
+   engine reads. */
+.snap-point-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.snap-point {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  pointer-events: none;
+}
+
+/* Catches the one swipe right after Section 04's "all done" stop finishes
+   releasing the pin, so that gesture lands cleanly on the footer instead
+   of stopping mid-release. */
+.snap-footer {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  scroll-margin-top: 0;
+}
+
+/* A card's motion is driven by one custom property, --step — not a
+   continuous 0→1 scroll position, but a flat 0 or 1 written once per
+   card the instant its step boundary is crossed (see OurValues.tsx).
+   Card entrance, label, triangle lines and corner dots all read the same
+   --step and transition over the same 0.5s/easing, so they complete
+   together as one unit instead of scrubbing in sync with scroll — and
+   every edge of a triangle shares the exact same transition too, so the
+   whole shape completes at once rather than one edge after another.
+   --len is set once per path, from JS, at mount, and never changes. */
+.tri-path {
+  fill: none;
+  stroke: #111111;
+  stroke-width: 1.4px;
+  stroke-dasharray: var(--len, 2000);
+  stroke-dashoffset: calc(var(--len, 2000) * (1 - var(--step, 0)));
+  transition: stroke-dashoffset 0.5s cubic-bezier(0.22, 0.61, 0.24, 1);
+}
+
+.tri-dot {
+  fill: #111111;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  opacity: var(--step, 0);
+  transform: scale(var(--step, 0));
+  transition:
+    opacity 0.5s cubic-bezier(0.22, 0.61, 0.24, 1),
+    transform 0.5s cubic-bezier(0.22, 0.61, 0.24, 1);
+}
+
+.card-copy-text {
+  opacity: var(--step, 0);
+  transform: translateY(calc(12px * (1 - var(--step, 0))));
+  transition:
+    opacity 0.5s cubic-bezier(0.22, 0.61, 0.24, 1),
+    transform 0.5s cubic-bezier(0.22, 0.61, 0.24, 1);
+}
+
+.card-copy__en {
+  font-size: 13px;
+}
+
+.card-copy__kr {
+  font-size: 11.5px;
+  opacity: 0.55;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Floating color chips — decorative, behind content, never intercept clicks */
+/* ---------------------------------------------------------------------- */
+
+.fchip-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fchip {
+  position: absolute;
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.6s ease-out,
+    transform 0.6s ease-out;
+}
+
+.fchip--in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.fchip__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+}
+
+.fchip--in .fchip__fill {
+  animation: fchip-drift var(--cdur, 7s) var(--cd, 0s) ease-in-out infinite
+    alternate;
+  /* Paused by default — only runs while its layer is on screen (see the
+     visibility IntersectionObserver in FloatingChips.tsx), so offscreen
+     sections don't keep an infinite animation ticking on the compositor. */
+  animation-play-state: paused;
+}
+
+.fchip-layer--visible .fchip--in .fchip__fill {
+  animation-play-state: running;
+}
+
+@keyframes fchip-drift {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translate3d(var(--dx, 0), var(--dy, 0), 0) rotate(var(--dr, 0deg));
+  }
+}
+
+@media (max-width: 900px) {
+  .hero-pin {
+    position: static;
+    height: auto;
+    min-height: 100vh;
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+
+  .stack-card {
+    position: static;
+    height: auto;
+    min-height: 70vh;
+  }
+
+  .stack-card__inner {
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+
+  .stack-card:not(.stack-card--first) {
+    margin-top: -40px;
+  }
+
+  .values-pin-wrap {
+    height: auto;
+  }
+
+}
+
+/* Blur is expensive on mobile GPUs: swap it for an opaque gradient. */
+@media (max-width: 860px) {
+  :root {
+    --peek: 0px;
+  }
+
+  /* Address-bar height changes shift the viewport under mobile browsers
+     enough to make snap points unreliable, and long single-column body
+     text reads better without a forced stop per section. */
+  html {
+    scroll-snap-type: none;
+  }
+
+  .stack-card__bg,
+  .stack-card__bg--visible {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(
+      180deg,
+      rgba(var(--tint), 0.97),
+      rgba(var(--tint), 0.93)
+    );
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-snap-type: none;
+  }
+
+  .hero-pin {
+    position: static;
+    height: auto;
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+
+  .stack-card {
+    position: static;
+    height: auto;
+  }
+
+  .stack-card__inner {
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+
+  .values-pin-wrap {
+    height: auto;
+  }
+
+  .tri-path {
+    stroke-dashoffset: 0 !important;
+  }
+
+  .tri-dot,
+  .card-copy-text {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .fchip {
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .fchip--in .fchip__fill {
+    animation: none !important;
+  }
+}
