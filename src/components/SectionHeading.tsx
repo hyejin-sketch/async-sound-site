@@ -43,7 +43,6 @@ export function SectionHeading({
           </>
         )}
       </div>
-      <div className="rule-line mt-3" />
     </div>
   );
 }

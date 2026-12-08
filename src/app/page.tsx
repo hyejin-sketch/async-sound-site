@@ -7,17 +7,51 @@ import { OurValues } from "@/components/sections/OurValues";
 import { Footer } from "@/components/Footer";
 import { ActiveCardProvider } from "@/components/CardStackContext";
 
+// Snap markers across the whole 700svh stage (see globals.css's
+// .cards-stage-wrap, which this total must stay in sync with): first the
+// 4 entrance transitions (hero settling, then cards 01–04 rising) at
+// 100svh each, then card 04's own 300svh scroll-through for its 3 reveal
+// thresholds (see OurValues.tsx's STEP_BOUNDARIES) plus the final
+// release — spaced to match those fractions of the 300svh pin, not
+// evenly. Real DOM markers (not sticky), so scroll-snap-stop:always can
+// force a fast flick to stop at every one in turn instead of skipping
+// past several.
+const ENTRANCE_SVH = 400;
+const PIN_SVH = 300;
+const PIN_BOUNDARIES = [0.3, 0.58, 0.84];
+const STAGE_TOTAL_SVH = ENTRANCE_SVH + PIN_SVH;
+const SNAP_OFFSETS_SVH = [
+  0,
+  100,
+  200,
+  300,
+  ENTRANCE_SVH,
+  ...PIN_BOUNDARIES.map((b) => ENTRANCE_SVH + b * PIN_SVH),
+  STAGE_TOTAL_SVH,
+];
+
 export default function Home() {
   return (
     <ActiveCardProvider>
       <Navbar />
       <main className="relative">
-        <div className="stack-wrap">
-          <Hero />
-          <Section01 />
-          <Section02 />
-          <Section03 />
-          <OurValues />
+        <div className="cards-stage-wrap">
+          <div className="cards-stage">
+            <Hero />
+            <Section01 />
+            <Section02 />
+            <Section03 />
+            <OurValues />
+          </div>
+          <div className="snap-point-layer" aria-hidden="true">
+            {SNAP_OFFSETS_SVH.map((offset) => (
+              <div
+                key={offset}
+                className="snap-point"
+                style={{ top: `${(offset / STAGE_TOTAL_SVH) * 100}%` }}
+              />
+            ))}
+          </div>
         </div>
       </main>
       <Footer />

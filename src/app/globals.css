@@ -6,9 +6,12 @@
   --foreground: #111111;
   --muted: #868686;
   --muted-2: #5b5a57;
-  /* Stepped sticky-card offset so each passed card leaves a visible band
-     stacked at the top instead of being fully covered. */
-  --peek: clamp(14px, 2.2vh, 26px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 @theme inline {
@@ -37,6 +40,7 @@ html {
 }
 
 body {
+  margin: 0;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
@@ -64,11 +68,16 @@ body {
   line-height: 1.05;
 }
 
-/* Smaller than .display-heading: used for the number/title inside a
-   sticky stack card, where a fixed 100svh-ish height leaves much less
-   room than Hero's free-scrolling layout for the same big display type. */
+/* Used for the number/title inside a card — sized off viewport HEIGHT, not
+   width, capped at 55% of the 12vh band so it can never exceed the band's
+   own height and get clipped top/bottom; line-height:1 so the line box
+   itself doesn't add extra height beyond the glyphs. Applies the same
+   whether the card is peeking or fully risen, since .section-header below
+   gives it the exact same fixed, centered box either way. */
 .display-heading--card {
-  font-size: clamp(2rem, 4.8vw, 4.25rem);
+  font-size: clamp(2.2rem, 6.6vh, 5rem);
+  line-height: 1;
+  letter-spacing: -0.045em;
 }
 
 .name-heading {
@@ -84,7 +93,7 @@ body {
 }
 
 .card-heading {
-  font-size: clamp(1.4rem, 2.6vw, 2.5rem);
+  font-size: clamp(1.1rem, 2.6vw, 2.5rem);
   letter-spacing: -0.02em;
 }
 
@@ -92,151 +101,190 @@ body {
   display: none;
 }
 
-.rule-line {
-  height: 1px;
-  width: 100%;
-  background: rgba(17, 17, 17, 0.15);
-}
-
 .card-pad-x {
-  padding-left: 4.5vw;
-  padding-right: 4.5vw;
+  padding-left: 2.5vw;
+  padding-right: 2.5vw;
 }
 
+/* Fixed, centered box exactly matching the 12vh rest-offset stagger
+   between cards (see useCardRise's REST values), so the number/title are
+   vertically centered within the exact slice that stays visible while
+   peeking — not just approximated with padding — and never get cut top
+   or bottom. Same box when the card is fully risen, so the header doesn't
+   jump position at that transition. */
 .section-header {
-  margin-bottom: clamp(1.25rem, 3vw, 2.5rem);
+  height: 12vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 /* ---------------------------------------------------------------------- */
-/* Hero — sticky, fixed copy; recedes as card 01 slides over it            */
+/* Card stage — one shared sticky viewport, every layer stacked inside it */
 /* ---------------------------------------------------------------------- */
 
-.hero-pin {
+/* Fixed scroll length for the whole stage: hero + cards 01–03 rising in
+   turn is 4 states (0 nothing risen .. 3 all risen), each given its own
+   clean 100svh slot (400svh total), plus a further 300svh once card 04
+   has risen — its own scroll-through runway for its 3 sub-cards, revealed
+   in sequence then held complete before the stage releases (see
+   OurValues.tsx's ENTRANCE_STEPS/PIN_STEPS/STEP_BOUNDARIES, which this
+   number must stay in sync with, and page.tsx's snap-point offsets).
+   Card 04 stays inside this SAME shared stage as 01–03 (not a separate
+   sticky region of its own) specifically so cards 01–03's own peeking
+   top strips stay physically on screen underneath it the whole time —
+   see the comment on .stack-card__bg's --peek-idx below. Never changed
+   at runtime — that would shift every scroll-position calculation
+   reading against it. */
+.cards-stage-wrap {
+  position: relative;
+  height: 700vh;
+  height: 700svh;
+}
+
+/* The one sticky, viewport-sized box every layer below lives inside, as
+   position:absolute siblings stacked by z-index (not individually sticky
+   — that sequencing problem is exactly what put cards at the wrong
+   document offsets and made their backgrounds swallow the whole screen).
+   Because every layer shares this SAME box from frame one, they are all
+   already "in place" at scrollY=0 — there is no separate preview DOM for
+   the bands on the first screen; it is this box's own content, before any
+   card has risen. isolation:isolate gives .stack-card__bg's backdrop-filter
+   a clean, shared compositing root to read the other layers from. */
+.cards-stage {
   position: sticky;
   top: 0;
   height: 100vh;
   height: 100svh;
-  z-index: 0;
-  --cover: 0;
-  transform: scale(calc(1 - 0.03 * var(--cover)));
-  opacity: calc(1 - 0.65 * var(--cover));
-  transition:
-    transform 400ms ease-out,
-    opacity 400ms ease-out;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-  scroll-margin-top: 0;
-}
-
-/* ---------------------------------------------------------------------- */
-/* Sticky card stack (About section)                                      */
-/* ---------------------------------------------------------------------- */
-
-.stack-wrap {
-  position: relative;
-  /* One shared backdrop root for every card's __bg blur to read from —
-     deliberately NOT on .stack-card itself (see below). */
-  isolation: isolate;
-}
-
-/* The sticky positioning box only. No transform/filter/will-change/
-   perspective/isolation here — any of those would make this element its
-   own backdrop root and cut .stack-card__bg off from the sibling card
-   behind it, which is exactly why the blur wasn't working. */
-.stack-card {
-  position: sticky;
-  /* Cards accumulate a top offset by index (--peek-n, set per card), so
-     each card passed leaves a short band of itself showing above the one
-     now covering it, instead of disappearing completely. */
-  top: calc(var(--peek) * var(--peek-n, 0));
-  /* 160svh, not just a viewport: a sticky element only stays pinned while
-     its OWN containing block (.stack-wrap, shared by the whole stack)
-     still has room below it, so this never caps how long the card can
-     stay stuck — it only paces how much scroll happens before the NEXT
-     card starts rising over it. Only the first 100svh-ish of this height
-     is ever painted (see __bg/__inner below); the rest is blank runway,
-     always below the viewport while this card is stuck. */
-  height: calc(160vh - var(--peek) * var(--peek-n, 0));
-  height: calc(160svh - var(--peek) * var(--peek-n, 0));
-  width: 100%;
   overflow: hidden;
-  --cover: 0;
-  border-radius: clamp(20px, 2.4vw, 36px) clamp(20px, 2.4vw, 36px) 0 0;
-  /* scroll-margin-top mirrors the same peek offset used for `top`, so the
-     snap stop lands exactly where the card is actually pinned. */
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-  scroll-margin-top: calc(var(--peek) * var(--peek-n, 0));
+  isolation: isolate;
+  /* How much of a passed card's top edge stays visible, stacked under the
+     current front card — see --peek-idx (set per card, 0-based by card
+     number) on .stack-card__bg/__inner below. */
+  --peek: 18px;
 }
 
-.stack-card:not(.stack-card--first) {
-  box-shadow: 0 -8px 20px rgba(18, 18, 18, 0.08);
-}
+/* ---------------------------------------------------------------------- */
+/* Hero layer — the base, always at rest; cards rise over it by z-index   */
+/* ---------------------------------------------------------------------- */
 
-/* Section 04's pin content plays its own 0→1 motion across a 300svh
-   scroll runway — it is not itself a single snap target. The real stop
-   points are the .snap-point markers inside .values-pin-wrap below, one
-   per motion milestone, so the triangle draw is never skipped past. */
-.stack-card--pin {
-  /* Section 04's own pin is a single 100svh-ish box (not a 160svh-tall
-     card like 01–03) inside its own 400svh wrap — reset the height
-     override above back to that. */
-  height: calc(100vh - var(--peek) * var(--peek-n, 0));
-  height: calc(100svh - var(--peek) * var(--peek-n, 0));
-  scroll-snap-align: none;
-  scroll-snap-stop: normal;
-}
-
-/* Background + blur live on their own layer, separate from any element
-   that animates transform/filter, so backdrop-filter always has a clean
-   view of whatever is painted behind it. */
-.stack-card__bg {
+.hero-layer {
   position: absolute;
   inset: 0;
-  /* Explicit height wins over the implied bottom:0 from inset:0 (an
-     over-constrained top+bottom+height is resolved by ignoring bottom),
-     pinning this to the TOP of .stack-card's now-160svh box instead of
-     stretching to fill all of it — exactly the viewport-sized portion
-     that's ever actually visible while the card is stuck. */
-  height: calc(100vh - var(--peek) * var(--peek-n, 0));
-  height: calc(100svh - var(--peek) * var(--peek-n, 0));
+  z-index: 0;
+  /* Very light dot grid, 48px apart — decorative, meant to be barely
+     noticeable against the near-white background. */
+  background-image: radial-gradient(
+    rgba(17, 17, 17, 0.07) 1px,
+    transparent 1.5px
+  );
+  background-size: 48px 48px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Card layers (01–04) — absolute, stacked by z-index inside .cards-stage */
+/* ---------------------------------------------------------------------- */
+
+/* Each card is position:absolute;inset:0 — a plain layer inside the one
+   shared sticky .cards-stage box, not individually sticky. All four sit
+   at the exact same screen position from the first frame; useCardRise's
+   --rise transform (below, on __bg/__inner) is what staggers them into
+   their resting, peeking bands and later brings each to the front. */
+.stack-card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Must carry the exact same --rise transform as .stack-card__inner (not
+   left untransformed) — otherwise this tint fills the WHOLE 100svh sticky
+   box regardless of whether the card has risen yet, so a later (higher
+   z-index) card's background paints over the entire screen permanently
+   and hides everything beneath it, including that card's own content
+   (which is still off-screen, translated down, waiting its turn). Moving
+   together with __inner is what makes only the actual peeking sliver of
+   this card's background show before its turn comes.
+   box-shadow lives HERE, not on the untransformed .stack-card box: this is
+   the element that actually moves with --rise, so the shadow stays glued
+   to the card's real, currently-visible top edge in every rise state
+   instead of staying stuck at the sticky box's static y=0 top while the
+   visible card edge is somewhere else — which is what "shadow floating a
+   few px off the card" actually was.
+   top is offset by --peek * --peek-idx (set per card, 0 for card 01, 1 for
+   02, 2 for 03, 3 for 04 — see StackSection/OurValues) instead of
+   starting flush at 0: that's what leaves every earlier card's own top
+   edge showing as a thin strip, stacking into steps, underneath whichever
+   card is currently in front — the later (higher z-index, larger
+   --peek-idx) a card is, the more of its own top it gives up, so each
+   earlier card's strip peeks through in turn, all the way up to card 04,
+   which keeps 01–03's three strips stacked underneath it for as long as
+   it stays the front card (including through its own extra 300svh of
+   scroll-through — see .cards-stage-wrap above). That strip-stacking is
+   exactly why card 04 lives in this same shared .cards-stage rather than
+   a separate sticky region of its own: position:sticky only ever stays
+   "stuck" within its own containing block, so a later, separate sticky
+   element further down the page cannot bring 01–03 back once their own
+   containing block has already scrolled past — only staying inside this
+   one shared box keeps all four bands physically on screen together. The
+   other three sides still overlap by 1px to swallow any sub-pixel
+   rounding gap from the 100svh height, instead of leaving a hairline
+   seam. */
+.stack-card__bg {
+  position: absolute;
+  top: calc(var(--peek, 0px) * var(--peek-idx, 0) - 1px);
+  right: -1px;
+  bottom: -1px;
+  left: -1px;
   z-index: 0;
   pointer-events: none;
-  border-radius: clamp(20px, 2.4vw, 36px) clamp(20px, 2.4vw, 36px) 0 0;
-  overflow: hidden;
   background: linear-gradient(
     180deg,
     rgba(var(--tint), 0.9),
     rgba(var(--tint), 0.74),
     rgba(var(--tint), 0.6)
   );
-  /* Blur stays off until an IntersectionObserver confirms this card is
-     actually on screen (see StackSection/OurValues) — a sticky stack only
-     ever has ~2 cards visible at once, so this caps concurrently-blurred
-     layers at 2 instead of blurring every offscreen card too. */
+  box-shadow: 0 -8px 20px rgba(18, 18, 18, 0.08);
+  transform: translate3d(0, var(--rise, 0), 0);
+  transition: transform 0.55s cubic-bezier(0.22, 0.61, 0.24, 1);
+  /* Blur stays off until this card is the active (front-most) one — see
+     StackSection/OurValues' isActive, off CardStackContext. With peeking
+     bands, several cards' thin top strips are geometrically on screen at
+     once; blurring every one of them instead of just the single front
+     card is what drove scroll down to ~1fps (each backdrop-filter layer
+     is expensive to repaint, and they were stacking up to 4 deep). */
 }
 
 .stack-card__bg--visible {
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
-/* The recede-on-cover effect moves here (a sibling of __bg), so it never
-   shares an element with backdrop-filter. */
+/* The card you see peeking at the bottom of the screen before its turn is
+   this exact element, translated down by --rise (set per card, flipped to
+   0 by useCardRise once scroll has passed it — a binary step, not a
+   continuous drag). One transform, on this one inner wrapper, moving the
+   whole card as a single piece — nothing inside gets its own separate
+   translate/scale.
+   position:relative (not absolute), so top here is a relative offset, not
+   a box edge — shifting the element down by --peek * --peek-idx while
+   shrinking height by the same amount keeps its bottom edge glued to the
+   card's own bottom. That reserved top strip is exactly what an earlier,
+   lower-z-index card's own top shows through as once this card is in
+   front (see .stack-card__bg above). */
 .stack-card__inner {
   position: relative;
   z-index: 1;
-  /* Same reasoning as __bg: sized to the viewport-sized visible portion
-     of .stack-card's 160svh box, not 100% of it. A normal-flow block (not
-     absolutely positioned), so this simply sits at the card's own top. */
-  height: calc(100vh - var(--peek) * var(--peek-n, 0));
-  height: calc(100svh - var(--peek) * var(--peek-n, 0));
+  top: calc(var(--peek, 0px) * var(--peek-idx, 0));
+  height: calc(100svh - var(--peek, 0px) * var(--peek-idx, 0));
   width: 100%;
-  transform: scale(calc(1 - 0.04 * var(--cover)));
-  filter: brightness(calc(1 - 0.1 * var(--cover)));
-  transition:
-    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* Clips this card's own box — not the sticky ancestor above it, which
+     must stay unclipped for position:sticky to keep working. Any body
+     content taller than this card's own height (an oversized image, say)
+     is cut off here instead of bleeding past this card's edges into a
+     peeking band above or below it. */
+  overflow: hidden;
+  transform: translate3d(0, var(--rise, 0), 0);
+  transition: transform 0.55s cubic-bezier(0.22, 0.61, 0.24, 1);
 }
 
 .stack-card__progress {
@@ -251,26 +299,19 @@ body {
 }
 
 /* ---------------------------------------------------------------------- */
-/* Section 04 — 420svh pin wrapper + vanilla rAF-driven card motion        */
+/* Scroll-snap stops — one per step, across the whole 700svh stage        */
 /* ---------------------------------------------------------------------- */
 
-.values-pin-wrap {
-  position: relative;
-  /* 400svh = 100svh for the pinned card itself + 3 steps of 100svh each
-     of scroll-through runway, so each step boundary falls at an exact
-     1/3, 2/3, 3/3 of the pin's own 0→1 scroll progress (see
-     STEP_BOUNDARIES in OurValues.tsx) — crossing a full screen's worth
-     of scroll is exactly what it takes to cross one step. */
-  height: 400vh;
-  height: 400svh;
-}
-
-/* Zero-height markers, positioned by % of the 400svh wrapper, that stand
-   in for the real snap stops .stack-card--pin opted out of: one per step
-   boundary, so a single "one screen" scroll lands on exactly one card's
-   step at a time. They scroll normally (not sticky), so snapping their
-   top edge to the viewport top reproduces the same wrapperTop the rAF
-   engine reads. */
+/* Zero-height markers, one per logical step across the stage's 700svh
+   (hero + cards 01–03 rising in turn at 100svh each, then card 04's own
+   pin stops — its 3 reveal thresholds plus the final release — spaced to
+   match OurValues.tsx's STEP_BOUNDARIES, not evenly): real DOM elements
+   so native scroll-snap can stop a fast trackpad flick at EVERY one of
+   them (scroll-snap-stop:always), not just the nearest — which is what
+   used to let one gesture skip two steps at once. They scroll normally
+   (not sticky), so snapping their top edge to the viewport top reproduces
+   exactly the scrollY the step-rounding math in useCardRise/OurValues
+   reads. See page.tsx's SNAP_OFFSETS_SVH for the exact list. */
 .snap-point-layer {
   position: absolute;
   inset: 0;
@@ -296,49 +337,27 @@ body {
   scroll-margin-top: 0;
 }
 
-/* A card's motion is driven by one custom property, --step — not a
-   continuous 0→1 scroll position, but a flat 0 or 1 written once per
-   card the instant its step boundary is crossed (see OurValues.tsx).
-   Card entrance, label, triangle lines and corner dots all read the same
-   --step and transition over the same 0.5s/easing, so they complete
-   together as one unit instead of scrubbing in sync with scroll — and
-   every edge of a triangle shares the exact same transition too, so the
-   whole shape completes at once rather than one edge after another.
-   --len is set once per path, from JS, at mount, and never changes. */
+/* Plain, static triangle strokes/dots — always fully drawn. Section 04's
+   reveal lives one level up, on .step (see the "Section 04's own content"
+   block below), as a single opacity cross-fade for the whole sub-card
+   (triangle + title + description together); these never animate
+   individually. */
 .tri-path {
   fill: none;
   stroke: #111111;
   stroke-width: 1.4px;
-  stroke-dasharray: var(--len, 2000);
-  stroke-dashoffset: calc(var(--len, 2000) * (1 - var(--step, 0)));
-  transition: stroke-dashoffset 0.5s cubic-bezier(0.22, 0.61, 0.24, 1);
 }
 
 .tri-dot {
   fill: #111111;
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  opacity: var(--step, 0);
-  transform: scale(var(--step, 0));
-  transition:
-    opacity 0.5s cubic-bezier(0.22, 0.61, 0.24, 1),
-    transform 0.5s cubic-bezier(0.22, 0.61, 0.24, 1);
-}
-
-.card-copy-text {
-  opacity: var(--step, 0);
-  transform: translateY(calc(12px * (1 - var(--step, 0))));
-  transition:
-    opacity 0.5s cubic-bezier(0.22, 0.61, 0.24, 1),
-    transform 0.5s cubic-bezier(0.22, 0.61, 0.24, 1);
 }
 
 .card-copy__en {
-  font-size: 13px;
+  font-size: clamp(11px, 1vw, 13px);
 }
 
 .card-copy__kr {
-  font-size: 11.5px;
+  font-size: clamp(10px, 0.9vw, 11.5px);
   opacity: 0.55;
 }
 
@@ -396,14 +415,150 @@ body {
   }
 }
 
+/* ---------------------------------------------------------------------- */
+/* Section 04's own content — same .stack-card shell as 01–03, see above  */
+/* ---------------------------------------------------------------------- */
+
+/* Card 04 uses .stack-card/.stack-card__bg/.stack-card__inner verbatim
+   (--tint, --rise and --peek-idx:3 set inline in OurValues.tsx, same as
+   StackSection) — no separate wrapper or sticky element of its own. Only
+   what's inside .stack-card__inner for this one card is custom: the
+   vertical bands below, fixed fractions of whatever height
+   .stack-card__inner actually has (100svh minus this card's own peek
+   offset — see .stack-card__inner above) — header 14%, intro 16%, a 6%
+   gap, the card grid 54%, and a 10% bottom margin. Fixed heights (not
+   content-sized flex-1) are what keeps the whole section inside one
+   screen with no bottom clipping. */
+.values-pin__header {
+  height: 14%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.values-pin__intro {
+  height: 16%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: left;
+  max-width: 60ch;
+}
+
+.values-pin__intro p + p {
+  margin-top: 10px;
+}
+
+.values-pin__gap {
+  height: 6%;
+  flex-shrink: 0;
+}
+
+.values-pin__bottom-space {
+  height: 10%;
+  flex-shrink: 0;
+}
+
+/* Three real grid cells, not stacked/absolute layers — every card stays
+   laid out and visible (see .step below); only its title, description
+   and triangle opacity change with --step, via useCardRise's shared
+   step/is-on mechanism (same class names, same 0.4s timing as before). */
+.values-step-stage {
+  height: 54%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(10px, 1.4vw, 20px);
+}
+
+.step {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.step__title {
+  margin-top: clamp(12px, 1.6vw, 24px);
+  opacity: 0;
+  transition: opacity 0.4s cubic-bezier(0.22, 0.61, 0.24, 1);
+}
+
+/* Always visible, even before its step is active — dim (a faint gray
+   line against the white card) until then, full black-on-white once
+   this card's own step turns on. */
+.step__triangle {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 60%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.18;
+  transition: opacity 0.4s cubic-bezier(0.22, 0.61, 0.24, 1);
+}
+
+.step__copy {
+  width: 100%;
+  padding: 0 clamp(8px, 1.5vw, 16px) clamp(12px, 2vh, 24px);
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.4s cubic-bezier(0.22, 0.61, 0.24, 1);
+}
+
+.step.is-on .step__title,
+.step.is-on .step__copy {
+  opacity: 1;
+}
+
+.step.is-on .step__triangle {
+  opacity: 1;
+}
+
+/* Overlaid on the 10% bottom margin instead of taking its own row, so it
+   never eats into the header/intro/gap/cards percentage split above. */
+.values-step-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(16px, 3vh, 32px);
+  display: flex;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 24px);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.values-step-dot {
+  color: rgba(17, 17, 17, 0.4);
+  opacity: 0.6;
+  transition: color 0.3s ease, opacity 0.3s ease;
+}
+
+.values-step-dot.is-on {
+  color: #111111;
+  opacity: 1;
+}
+
 @media (max-width: 900px) {
-  .hero-pin {
+  .cards-stage-wrap {
+    height: auto;
+  }
+
+  .cards-stage {
+    position: static;
+    height: auto;
+  }
+
+  .hero-layer {
     position: static;
     height: auto;
     min-height: 100vh;
-    transform: none !important;
-    opacity: 1 !important;
-    transition: none !important;
   }
 
   .stack-card {
@@ -412,9 +567,9 @@ body {
     min-height: 70vh;
   }
 
+  .stack-card__bg,
   .stack-card__inner {
     transform: none !important;
-    filter: none !important;
     transition: none !important;
   }
 
@@ -422,18 +577,32 @@ body {
     margin-top: -40px;
   }
 
-  .values-pin-wrap {
+  .values-pin__header,
+  .values-pin__intro,
+  .values-pin__gap,
+  .values-pin__bottom-space {
     height: auto;
   }
 
+  .values-step-stage {
+    height: auto;
+    grid-template-columns: 1fr;
+  }
+
+  .step__title,
+  .step__copy,
+  .step__triangle {
+    opacity: 1 !important;
+  }
+
+  .values-step-indicator {
+    position: static;
+    margin-top: 16px;
+  }
 }
 
 /* Blur is expensive on mobile GPUs: swap it for an opaque gradient. */
 @media (max-width: 860px) {
-  :root {
-    --peek: 0px;
-  }
-
   /* Address-bar height changes shift the viewport under mobile browsers
      enough to make snap points unreliable, and long single-column body
      text reads better without a forced stop per section. */
@@ -459,12 +628,18 @@ body {
     scroll-snap-type: none;
   }
 
-  .hero-pin {
+  .cards-stage-wrap {
+    height: auto;
+  }
+
+  .cards-stage {
     position: static;
     height: auto;
-    transform: none !important;
-    opacity: 1 !important;
-    transition: none !important;
+  }
+
+  .hero-layer {
+    position: static;
+    height: auto;
   }
 
   .stack-card {
@@ -472,24 +647,33 @@ body {
     height: auto;
   }
 
+  .stack-card__bg,
   .stack-card__inner {
     transform: none !important;
-    filter: none !important;
     transition: none !important;
   }
 
-  .values-pin-wrap {
+  .values-pin__header,
+  .values-pin__intro,
+  .values-pin__gap,
+  .values-pin__bottom-space {
     height: auto;
   }
 
-  .tri-path {
-    stroke-dashoffset: 0 !important;
+  .values-step-stage {
+    height: auto;
   }
 
-  .tri-dot,
-  .card-copy-text {
+  .step__title,
+  .step__copy,
+  .step__triangle {
     opacity: 1 !important;
-    transform: none !important;
+    transition: none !important;
+  }
+
+  .values-step-indicator {
+    position: static;
+    margin-top: 16px;
   }
 
   .fchip {

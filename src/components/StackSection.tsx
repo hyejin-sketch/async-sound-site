@@ -9,8 +9,8 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { useRegisterCardVisibility } from "./CardStackContext";
-import { useStackCover } from "./useStackCover";
+import { useActiveCardIndex, useRegisterCardVisibility } from "./CardStackContext";
+import { useCardRise } from "./useCardRise";
 
 type StackSectionProps = {
   children: ReactNode;
@@ -18,7 +18,8 @@ type StackSectionProps = {
   id?: string;
   index: number;
   total: number;
-  isLast?: boolean;
+  /** Resting translateY offset (in svh) before this card's turn comes. */
+  riseOffsetSvh: number;
 };
 
 function setRef<T>(ref: Ref<T> | undefined, node: T | null) {
@@ -27,45 +28,32 @@ function setRef<T>(ref: Ref<T> | undefined, node: T | null) {
   else (ref as MutableRefObject<T | null>).current = node;
 }
 
-// Plain siblings, each permanently position:sticky — no per-card wrapper.
-// A sticky element can only stay pinned while its OWN containing block
-// still has room below it. Wrapping each card in its own short container
-// caps that room at the wrapper's height, so the card unsticks and slides
-// away BEFORE the next one has actually finished rising over it — which
-// is exactly "cards don't overlap, they just scroll past in sequence".
-// With no wrapper, each card's containing block is the shared .stack-wrap
-// spanning the whole stack, so it stays stuck for as long as anything is
-// still below it — i.e. permanently — which is what makes later cards
-// pile on top of it instead of it sliding away underneath them.
-//
-// Each card's own height is 160svh (not just one viewport), so it takes
-// that much scroll before the next card starts rising — but only the top
-// ~100svh-peek*n of that is ever painted (.stack-card__bg/__inner are
-// sized to just that): the rest is blank runway, always below the
-// viewport while this card is stuck, that exists only to pace when the
-// next card begins.
+// A plain absolute layer inside the shared .cards-stage box (see
+// globals.css) — not individually sticky. Every card shares the exact
+// same screen position from the first frame, stacked purely by z-index,
+// which is what lets all four peeking bands already be in place at
+// scrollY=0 with no separate preview DOM: this IS the card, just
+// translated down via --rise (useCardRise) until its turn comes.
 export const StackSection = forwardRef<HTMLElement, StackSectionProps>(
   function StackSection(
-    { children, tint, id, index, total, isLast = false },
+    { children, tint, id, index, total, riseOffsetSvh },
     forwardedRef
   ) {
     const cardRef = useRef<HTMLElement>(null);
-    const bgRef = useRef<HTMLDivElement>(null);
     const markVisible = useRegisterCardVisibility();
+    // Peeking bands mean several cards are geometrically on screen at once
+    // (a thin sliver each) — isActive singles out the one actually on top
+    // (the highest currently-visible index; see CardStackContext), so only
+    // IT pays for backdrop-filter instead of every peeking card at once.
+    const isActive = useActiveCardIndex() === index;
 
-    useStackCover(cardRef, !isLast);
+    useCardRise(cardRef, index + 1, riseOffsetSvh);
 
     useEffect(() => {
       const el = cardRef.current;
       if (!el) return;
       const spy = new IntersectionObserver(
-        ([entry]) => {
-          markVisible(index, entry.isIntersecting);
-          bgRef.current?.classList.toggle(
-            "stack-card__bg--visible",
-            entry.isIntersecting
-          );
-        },
+        ([entry]) => markVisible(index, entry.isIntersecting),
         { threshold: 0 }
       );
       spy.observe(el);
@@ -81,10 +69,18 @@ export const StackSection = forwardRef<HTMLElement, StackSectionProps>(
         id={id}
         className={`stack-card${index === 0 ? " stack-card--first" : ""}`}
         style={
-          { zIndex: index + 1, "--tint": tint, "--peek-n": index } as CSSProperties
+          {
+            zIndex: index + 1,
+            "--tint": tint,
+            "--rise": `${riseOffsetSvh}svh`,
+            "--peek-idx": index,
+          } as CSSProperties
         }
       >
-        <div ref={bgRef} className="stack-card__bg" aria-hidden="true" />
+        <div
+          className={`stack-card__bg${isActive ? " stack-card__bg--visible" : ""}`}
+          aria-hidden="true"
+        />
         <div className="stack-card__inner">
           {children}
           <div className="stack-card__progress" aria-hidden="true">
