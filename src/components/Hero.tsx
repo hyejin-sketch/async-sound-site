@@ -17,11 +17,8 @@ import { useScrollStep } from "./useCardRise";
 // every percentage below (top/left/width) is measured against that
 // full box, not the 39.7% content height — that 39.7% figure is just
 // descriptive of how tall the title+paragraph block happens to end up.
-// The title starts at left:2.3%, clear of the fixed Navbar (which stays
-// centered within x 36.7%–63.3%); the intro paragraphs start at
-// left:66.6%, clear of the Navbar's own right edge — the two no longer
-// overlap now that both have their own literal Figma position instead
-// of flex auto-margins.
+// The title starts at left:2.3%, the intro paragraphs at left:66.6% —
+// each its own literal Figma position, not flex auto-margins.
 export function Hero() {
   // Hidden outright (not just covered by z-index) once card 01 has risen
   // — the one layer that previously had no hide mechanism at all, which

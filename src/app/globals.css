@@ -25,9 +25,7 @@
 
 html {
   /* auto, not smooth: a global smooth scroll-behavior fights scroll-snap
-     mid-gesture and is what produced the "bounces back" symptom. Anchor
-     links opt into smooth scrolling themselves via
-     scrollIntoView({behavior:"smooth"}) in Navbar instead. */
+     mid-gesture and is what produced the "bounces back" symptom. */
   scroll-behavior: auto;
   /* proximity, not mandatory: mandatory forces a snap after every single
      scroll operation, even a short one, which is what produced the
@@ -156,14 +154,10 @@ body {
   /* How much of a passed card's top edge stays visible, stacked under the
      current front card — see --peek-idx (set per card, 0-based by card
      number) on .stack-card__bg/__inner below. Card 01 itself still
-     sits flush at the very top (top:0) once risen — nothing is ever
-     added here to clear the nav pill; that's solved separately by
-     capping each title's own width so it can never reach the pill's
-     own horizontal band in the first place (see .band-heading below).
-     Card 04's own available height is 100svh minus 3x this value (see
-     --peek-idx=3 on .stack-card__inner) — kept at 40px (120px total),
-     not larger, so 04 gives up as little height as possible to 01-03's
-     stacked strips. */
+     sits flush at the very top (top:0) once risen. Card 04's own
+     available height is 100svh minus 3x this value (see --peek-idx=3 on
+     .stack-card__inner) — kept at 40px (120px total), not larger, so 04
+     gives up as little height as possible to 01-03's stacked strips. */
   --peek: 40px;
   /* First-screen (step 0) layout: hero height + one shared peeking-band
      height, both read by .hero-layer/.band-heading below and mirrored in
@@ -480,6 +474,12 @@ body {
      eat into this height rather than extend past it, the opposite of
      a safety margin.) */
   overflow: visible;
+  /* Figma's own footer text runs -0.03em tracking throughout (measured
+     off the real frame: -0.48px at its 16px body size) — set once here
+     so every footer text block inherits it, rather than repeating it on
+     each one individually. .giant-heading already carries its own
+     -0.03em (same value, just redundant here, not overridden). */
+  letter-spacing: -0.03em;
 }
 
 .band__el {
@@ -552,16 +552,6 @@ body {
   font-weight: 300;
 }
 
-/* While a card is still only peeking (pre-rise), its header must fit
-   inside its own --peek-h band without being clipped top or bottom —
-   capped at 44% of that band's height, never the full active-state
-   size above. Reverts to .band-heading's own size the moment the card
-   rises (.stack-card--risen), when it has the full section to itself. */
-.stack-card:not(.stack-card--risen) .band-heading {
-  font-size: min(5.8vw, calc(var(--peek-h, 14.5svh) * 0.44));
-  line-height: 1;
-}
-
 /* Wraps each section's number+title pair (see SectionHeading.tsx).
    display:contents by default — generates no box of its own at all, so
    in the active, full-page layout the two children's own
@@ -583,13 +573,19 @@ body {
    that by hand per section would mean picking a different magic top%
    for each one; flexbox centering inside a box sized to exactly one
    peek-h band gets every section's header to the same true center
-   instead, no matter what its own active-state top% is. */
+   instead, no matter what its own active-state top% is.
+   The title's own font-size never shrinks to fit this shorter band (see
+   .band-heading above — one fixed, scroll-invariant size everywhere);
+   overflow:hidden here is what keeps a title taller than --peek-h from
+   bleeding out above/below this collapsed strip instead, clipping it
+   top and bottom in exchange for never changing size. */
 .stack-card:not(.stack-card--risen) .band__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   height: var(--peek-h);
   padding: 0 2.3%;
+  overflow: hidden;
 }
 
 /* Escapes the left/right/top this child carries for the ACTIVE state
@@ -664,11 +660,14 @@ body {
 }
 
 /* Footer's own two right-column paragraphs — distinct from every other
-   section's body copy, 14px at the 1920px reference, same 1.75
-   line-height convention. */
+   section's body copy, 14px at the 1920px reference. line-height 1.4,
+   not the 1.75 every other section's body copy uses — the real Figma
+   footer frame (node 2044:7269) measures leading-1.4 on this text, and
+   at that ratio the two paragraphs' own top% already clear the required
+   24px gap between them with room to spare. */
 .footer-body {
   font-size: clamp(0.75rem, 0.73vw, 0.875rem);
-  line-height: 1.75;
+  line-height: 1.4;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -684,71 +683,13 @@ body {
 .sec04-ttl { left: 2.3%; top: 1.5%; }
 .sec04-num { right: 2.3%; top: 1.5%; }
 
-/* Once risen (full-page layout), the nav pill sits fixed and centered,
-   roughly spanning 36%-64% of viewport width. These number/title pairs
-   are each absolutely positioned from one screen edge with no width of
-   their own (shrink-to-fit) — on a long title, nothing stops that box
-   from growing straight into the pill. Capping width to 32% keeps the
-   left-anchored ones' right edge at or before ~34.3% (left:2.3% + 32%)
-   and the right-anchored ones' left edge at or after ~65.7%
-   (100% - right:~2.3-2.6% - 32%), clear of the pill on both sides.
-   white-space:nowrap keeps it a single line instead of wrapping into
-   the vertically-centered number; overflow:visible means a title that's
-   still wider than 32% bleeds past this box rather than being clipped
-   (see .sec02-ttl below for the one title long enough to need its own
-   smaller size instead of relying on that bleed). */
-.stack-card--risen .sec01-num,
-.stack-card--risen .sec02-ttl,
-.stack-card--risen .sec03-num,
-.stack-card--risen .sec04-ttl,
-.stack-card--risen .sec01-ttl,
-.stack-card--risen .sec02-num,
-.stack-card--risen .sec03-ttl,
-.stack-card--risen .sec04-num {
-  max-width: 32%;
-  white-space: nowrap;
-  overflow: visible;
-}
-
-/* The right-anchored half of each pair (right:X% in the block above) is
-   still shrink-to-fit sized, not flexed, so text-align has no visible
-   effect while it fits inside the 32% cap — it only matters if a right-
-   anchored title ever grows past the cap, in which case right-aligning
-   keeps the overflow bleeding further right (off toward the screen edge,
-   away from the nav pill) instead of left (into it). */
-.stack-card--risen .sec01-ttl,
-.stack-card--risen .sec02-num,
-.stack-card--risen .sec03-ttl,
-.stack-card--risen .sec04-num {
-  text-align: right;
-}
-
-/* "Natural Rhythms" is the one title long enough to exceed the 32% cap
-   above at .band-heading's full active-state size — one step down from
-   its clamp (same specificity as .band-heading, later in the
-   stylesheet, so this wins in the active state; the pre-rise override
-   further up has higher specificity and still wins there regardless,
-   so the peeking band's size is untouched). Only this title gets the
-   smaller size — the other three keep .band-heading's full size, so
-   the cards' title sizes are no longer all identical, which is expected. */
-.sec02-ttl {
-  font-size: clamp(1.5rem, 4.6vw, 5.5rem);
-}
-
 /* ---------------------------------------------------------------------- */
 /* Hero */
 /* ---------------------------------------------------------------------- */
 
 .hero-title {
   left: 2.3%;
-  /* +7.5svh flat on top of the original 12.5% — not a bigger percentage,
-     since percentages here are of --hero-h (42svh) and would barely
-     move this at a short viewport. The fixed nav pill above it is sized
-     in px/vh, not in this box's own %, so only a flat svh/px add can
-     reliably clear it at every viewport height: 3.3svh outer padding +
-     a ~55px pill leaves it ending around 7.6svh down at the 1920x1080
-     reference, and this adds a further 48px-plus gap below that. */
-  top: calc(12.5% + 7.5svh);
+  top: 12.5%;
   width: 45.7%;
   color: #9b9b99;
   /* Sized to fit "From Nature To Sound" on one line within this box's
@@ -760,11 +701,7 @@ body {
 
 .hero-copy {
   left: 66.6%;
-  /* Same flat +7.5svh as .hero-title, so both move down together and
-     keep their original relative offset — pushing only the title down
-     and leaving this where it was would be exactly the "title moved,
-     body didn't" bug this is meant to avoid. */
-  top: calc(15.1% + 7.5svh);
+  top: 15.1%;
   width: 31.6%;
 }
 
@@ -1039,7 +976,33 @@ body {
 .footer-brand {
   left: 2.3%;
   top: 8.8%;
-  width: 10.1%;
+  /* auto, not a fixed %-width box — 10.1% was narrow enough to wrap
+     "MODULAR SOUND SYSTEM" onto its own second line (3 lines total
+     instead of 2). Sizing to content plus white-space:nowrap per line
+     below is what actually guarantees exactly 2 lines, at any
+     viewport. */
+  width: auto;
+  max-width: none;
+}
+
+.footer-brand p {
+  white-space: nowrap;
+  /* 1.45, not the ~1.4 the rest of the footer uses — this is the gap
+     between these specific two lines, not a general footer line-height
+     (see .footer-body/.footer-contact-links for those). */
+  line-height: 1.45;
+}
+
+.footer-brand,
+.footer-contact-title,
+.footer-contact-links,
+.footer-p1,
+.footer-p2 {
+  /* Explicit, not relying on default stacking order: text must never be
+     the thing that ends up underneath a decorative shape (see
+     .footer-tri-yellow/.footer-sq-green/.footer-sq-blue/.footer-sq-pink
+     below, all explicitly z-index:0). */
+  z-index: 1;
 }
 
 .footer-contact-title {
@@ -1050,16 +1013,11 @@ body {
 .footer-contact-links {
   left: 26.4%;
   top: 15.1%;
-  /* 7% was too narrow to hold "hello@async.studio" or "@async.sound" on
-     one line at all — combined with word-break:break-word's default
-     CJK/URL behavior of breaking wherever it runs out of room, that is
-     exactly what split "hello@async.studio" into "hello@async.stu /
-     dio". Widening it is the real fix; keep-all/normal/nowrap below are
-     the belt-and-suspenders that stop it from ever breaking mid-word
-     again even if this box gets narrower at some viewport. Comfortably
-     clear of .footer-p1/.footer-p2's own left:66.6% either way (right
-     edge lands at 40.4%), so neither paragraph needs to move. */
-  width: 14%;
+  /* auto, not a fixed %-width box — nowrap below on every line already
+     guarantees none of them ever breaks, so a width constraint here can
+     only ever clip, never help. keep-all/normal/hyphens:none kept as
+     belt-and-suspenders regardless. */
+  width: auto;
   word-break: keep-all;
   overflow-wrap: normal;
   hyphens: none;
@@ -1069,8 +1027,16 @@ body {
   font-size: clamp(0.75rem, 0.73vw, 0.875rem);
 }
 
+/* Email / hello@async.studio / Insta / @async.sound as four plain,
+   evenly-spaced lines — no extra gap between the Email pair and the
+   Insta pair, matching the real Figma frame (node 2044:7269), which
+   renders this whole block as one continuous run of lines at a single
+   shared line-height, not two visually separated groups. */
+.footer-contact-links span,
 .footer-contact-links a {
+  display: block;
   white-space: nowrap;
+  line-height: 1.45;
 }
 
 .footer-p1 {
@@ -1083,6 +1049,14 @@ body {
   left: 66.6%;
   top: 20.7%;
   width: 24.4%;
+}
+
+.footer-sq-blue,
+.footer-sq-pink {
+  /* Explicit, matching .footer-tri-yellow/.footer-sq-green below — see
+     the text blocks' own z-index:1 above for why this is spelled out on
+     both sides rather than left to default stacking order. */
+  z-index: 0;
 }
 
 .footer-sq-blue {
@@ -1116,7 +1090,14 @@ body {
 .footer-bottom {
   left: 2.3%;
   right: 2.3%;
-  bottom: 10%;
+  /* top:75.1%, not bottom — the real Figma frame (node 2044:7269) has
+     this row's own text starting at 583px of a 776px-tall footer
+     (75.1%), not glued to the footer's bottom edge with a flat margin.
+     Safe to switch from bottom to top here (unlike width, which still
+     needs the flex row below) because this box's height is always just
+     one line at a deterministic clamped font-size, never variable
+     content that could grow unpredictably. */
+  top: 75.1%;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -1127,13 +1108,20 @@ body {
   white-space: nowrap;
 }
 
+/* An SVG <polygon>, not a CSS clip-path square — a clip-path triangle is
+   always clipped from a square box, which forced this to be a 16px-
+   capped square when the real Figma asset (node 2057:7291) is 22x18px,
+   not square, and a clip-path's own polygon() coordinates are easy to
+   get backwards (this one did: apex-up, when Figma's own asset points
+   down) with nothing to visually check it against except a running
+   dev server. An inline SVG with its own viewBox="0 0 22 18" reproduces
+   Figma's exact 22:18 aspect ratio and literal downward-pointing
+   vertices, scaling as one shape via width/height instead. */
 .footer-tri-yellow {
   left: 42.7%;
   top: 77.0%;
-  width: clamp(10px, 1.2vw, 16px);
-  height: clamp(10px, 1.2vw, 16px);
-  background: #f3d13a;
-  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+  width: clamp(12px, 1.15vw, 22px);
+  height: clamp(10px, 0.94vw, 18px);
   z-index: 0;
 }
 

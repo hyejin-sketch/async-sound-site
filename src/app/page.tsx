@@ -1,4 +1,3 @@
-import { Navbar } from "@/components/Navbar";
 import { Hero } from "@/components/Hero";
 import { Section01 } from "@/components/sections/Section01";
 import { Section02 } from "@/components/sections/Section02";
@@ -33,7 +32,6 @@ const SNAP_OFFSETS_SVH = [
 export default function Home() {
   return (
     <ActiveCardProvider>
-      <Navbar />
       <main className="relative">
         <div className="cards-stage-wrap">
           <div className="cards-stage">

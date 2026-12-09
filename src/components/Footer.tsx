@@ -15,7 +15,7 @@ export function Footer() {
       <div className="band band--footer text-sm text-[#111111]">
         <Reveal className="band__el footer-brand">
           <p className="font-medium">Sound Object Project</p>
-          <p className="text-[#868686]">MODULAR SOUND SYSTEM</p>
+          <p>MODULAR SOUND SYSTEM</p>
         </Reveal>
 
         <Reveal delay={0.1} className="band__el footer-contact-title">
@@ -23,33 +23,20 @@ export function Footer() {
         </Reveal>
 
         <Reveal delay={0.12} className="band__el footer-contact-links">
-          {/* One flex column per label+value pair (gap-1, 4px) instead of
-              one flat list with an mt-2 patch between groups — the outer
-              gap-4 (16px) is then the ONLY thing separating the Email
-              group from the Insta group, not a combination of the two. */}
-          <div className="flex flex-col gap-4 text-[#868686]">
-            <div className="flex flex-col gap-1">
-              <span>Email</span>
-              <a href="mailto:hello@async.studio" className="hover:text-black">
-                hello@async.studio
-              </a>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span>Insta</span>
-              <a
-                href="https://instagram.com/async.sound"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-black"
-              >
-                @async.sound
-              </a>
-            </div>
-          </div>
+          {/* Four plain, continuous lines — no gap between the Email pair
+              and the Insta pair (see .footer-contact-links in globals.css,
+              which gives every line here the same line-height and nothing
+              else). */}
+          <span>Email</span>
+          <a href="mailto:hello@async.studio">hello@async.studio</a>
+          <span>Insta</span>
+          <a href="https://instagram.com/async.sound" target="_blank" rel="noopener noreferrer">
+            @async.sound
+          </a>
         </Reveal>
 
         <Reveal delay={0.2} className="band__el band__el--r footer-p1">
-          <p className="footer-body text-[#868686]">
+          <p className="footer-body">
             <span className="line">
               ASYNC is a modular sound object project that explores the relationship between
             </span>
@@ -63,7 +50,7 @@ export function Footer() {
         </Reveal>
 
         <Reveal delay={0.25} className="band__el band__el--r footer-p2">
-          <p className="footer-body text-[#868686]">
+          <p className="footer-body">
             <span className="line">
               Through selecting and combining different sounds, ASYNC creates
             </span>
@@ -97,7 +84,13 @@ export function Footer() {
           </Reveal>
         </div>
 
-        <span className="band__el footer-tri-yellow" aria-hidden="true" />
+        <svg
+          className="band__el footer-tri-yellow"
+          viewBox="0 0 22 18"
+          aria-hidden="true"
+        >
+          <polygon points="11,18 0,0 22,0" fill="#f3d13a" />
+        </svg>
         <span className="band__el band__el--r footer-sq-green" aria-hidden="true" />
       </div>
     </footer>
