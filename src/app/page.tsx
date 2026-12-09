@@ -7,18 +7,18 @@ import { OurValues } from "@/components/sections/OurValues";
 import { Footer } from "@/components/Footer";
 import { ActiveCardProvider } from "@/components/CardStackContext";
 
-// Snap markers across the whole 700svh stage (see globals.css's
+// Snap markers across the whole 820svh stage (see globals.css's
 // .cards-stage-wrap, which this total must stay in sync with): first the
 // 4 entrance transitions (hero settling, then cards 01–04 rising) at
-// 100svh each, then card 04's own 300svh scroll-through for its 3 reveal
+// 100svh each, then card 04's own 420svh scroll-through for its 3 reveal
 // thresholds (see OurValues.tsx's STEP_BOUNDARIES) plus the final
-// release — spaced to match those fractions of the 300svh pin, not
+// release — spaced to match those fractions of the 420svh pin, not
 // evenly. Real DOM markers (not sticky), so scroll-snap-stop:always can
 // force a fast flick to stop at every one in turn instead of skipping
 // past several.
 const ENTRANCE_SVH = 400;
-const PIN_SVH = 300;
-const PIN_BOUNDARIES = [0.3, 0.58, 0.84];
+const PIN_SVH = 420;
+const PIN_BOUNDARIES = [0.2, 0.37, 0.54];
 const STAGE_TOTAL_SVH = ENTRANCE_SVH + PIN_SVH;
 const SNAP_OFFSETS_SVH = [
   0,

@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 
 const links = [
   { label: "about", href: "#about" },
+  { label: "product", href: "#rhythms" },
   { label: "Experience", href: "#soundscape" },
   { label: "shop", href: "#contact" },
 ];
@@ -26,9 +27,16 @@ export function Navbar() {
       initial={{ y: -40, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed inset-x-0 top-0 z-50 flex justify-center px-4 pt-4 md:pt-6"
+      className="fixed inset-x-0 top-0 z-[100] flex justify-center px-4 pt-[3.3vh]"
     >
-      <nav className="flex items-center gap-x-8 md:gap-x-12">
+      {/* Opaque pill behind the whole nav (not just the ASYNC button) — a
+          sticky nav sits above scrolling section titles that a static
+          Figma mockup never had to share space with, so even a correctly
+          Figma-measured title (e.g. 02's "Natural Rhythms") can still
+          rise into this same x-band. A fully opaque backing, rather than
+          relying on coordinates never overlapping, is what keeps the nav
+          legible regardless. */}
+      <nav className="flex items-center gap-x-5 rounded-full bg-white/95 px-5 py-2.5 shadow-sm backdrop-blur-sm md:gap-x-8">
         <a
           href="#top"
           onClick={handleAnchorClick}

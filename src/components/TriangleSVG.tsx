@@ -2,12 +2,12 @@ type TriangleProps = {
   className?: string;
 };
 
-// Plain, static SVGs — no animation library. Each stroked edge is a
-// `.tri-path` (its length measured once via getTotalLength(), set as
-// --len, then drawn via a CSS transition off the card's single --step
-// value — see globals.css) and each corner marker is a `.tri-dot` circle.
-// All edges share the exact same --step and transition, so they complete
-// together as one shape rather than drawing one edge after another.
+// Plain SVGs — no animation library. Each stroked edge is a `.tri-path`
+// in outer-to-inner order (the array order below) and each corner marker
+// is a `.tri-dot` circle; OurValues.tsx measures every path's length via
+// getTotalLength() once it mounts and drives stroke-dashoffset straight
+// off this card's own scroll progress, drawing the outer path first and
+// the innermost last, then revealing the dots — see its DRAW_WINDOWS.
 function renderPaths(paths: string[]) {
   return paths.map((d, i) => <path key={i} className="tri-path" d={d} />);
 }

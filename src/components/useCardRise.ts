@@ -1,6 +1,6 @@
 "use client";
 
-import { RefObject, useEffect } from "react";
+import { RefObject, useEffect, useState } from "react";
 
 // All five layers (hero + cards 01–04) live absolutely inside the one
 // shared sticky .cards-stage box, so "how far scrolled into the stage" is
@@ -39,35 +39,57 @@ export function riseFor(index: number, step: number, restOffsetSvh: number) {
   return 110;
 }
 
-export function useCardRise(
-  ref: RefObject<HTMLElement | null>,
-  index: number,
-  restOffsetSvh: number
-) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+// The first-screen (step 0) rest layout: hero height + a shared peeking-
+// band height per card, both in svh, so the four bands' headers always
+// divide the remaining space evenly and the last one's bottom edge lands
+// exactly on the viewport's own bottom edge — see peekRestOffsetSvh below.
+// Shrinks at short viewports (the height, not the width) so all four
+// bands stay fully legible instead of being squeezed below readable size.
+// Must stay in sync with globals.css's own --peek-h media queries, which
+// apply the same breakpoints to the in-band heading font-size clamp.
+function restLayoutMetrics(vh: number) {
+  if (vh <= 700) return { heroH: 42, peekH: 11 };
+  if (vh <= 800) return { heroH: 42, peekH: 12.5 };
+  return { heroH: 42, peekH: 14.5 };
+}
 
+// peekIndex is the card's 0-based band position (0 for card 01 .. 3 for
+// card 04 — i.e. rise-index - 1). Composed with z-index stacking, each
+// card's own visible peeking sliver before its turn ends up being exactly
+// one peekH tall: card i is translated down by heroH + i*peekH, so the
+// NEXT card (translated down by one more peekH, and in front by z-index)
+// covers everything below its own top — leaving exactly peekH of card i's
+// own top (its header) showing above that. The last card has nothing
+// after it to cover its bottom, so its own sliver runs from its rest
+// offset straight to the viewport's bottom edge, which is why that offset
+// must equal exactly 100svh - peekH, not any other value.
+export function peekRestOffsetSvh(peekIndex: number, vh: number) {
+  const { heroH, peekH } = restLayoutMetrics(vh);
+  return heroH + peekIndex * peekH;
+}
+
+// Independent read-only consumer of the exact same step number useCardRise
+// computes internally but never exposes — never mutated, only re-read, so
+// this cannot drift from or interfere with the rise mechanism itself. Used
+// to decide whether a card has risen at least once (.stack-card--risen)
+// and whether the Hero layer itself should hide once card 01 has risen —
+// both presentation-only decisions layered on top of the untouched
+// rise/pin logic above.
+export function useScrollStep() {
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
     const isMobile = window.matchMedia("(max-width: 900px)").matches;
-    if (reduceMotion || isMobile) {
-      el.style.setProperty("--rise", "0svh");
-      return;
-    }
+    if (reduceMotion || isMobile) return;
 
     let ticking = false;
-    let last: number | null = null;
 
     function tick() {
       ticking = false;
-      const vh = window.innerHeight;
-      const step = cardStepFromScroll(window.scrollY, vh);
-      const rise = riseFor(index, step, restOffsetSvh);
-      if (rise === last) return;
-      last = rise;
-      el!.style.setProperty("--rise", `${rise}svh`);
+      setStep(cardStepFromScroll(window.scrollY, window.innerHeight));
     }
 
     function onScroll() {
@@ -83,5 +105,77 @@ export function useCardRise(
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", tick);
     };
-  }, [ref, index, restOffsetSvh]);
+  }, []);
+
+  return step;
+}
+
+export function useCardRise(
+  ref: RefObject<HTMLElement | null>,
+  index: number,
+  peekIndex: number
+) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    const isMobile = window.matchMedia("(max-width: 900px)").matches;
+    if (reduceMotion || isMobile) {
+      el.style.setProperty("--rise", "0svh");
+      el.style.setProperty("--peek-idx", "0");
+      return;
+    }
+
+    let ticking = false;
+    let last: number | null = null;
+    let lastPeekIdx: number | null = null;
+
+    function tick() {
+      ticking = false;
+      const vh = window.innerHeight;
+      const step = cardStepFromScroll(window.scrollY, vh);
+      const restOffsetSvh = peekRestOffsetSvh(peekIndex, vh);
+      const rise = riseFor(index, step, restOffsetSvh);
+      if (rise !== last) {
+        last = rise;
+        el!.style.setProperty("--rise", `${rise}svh`);
+      }
+      // --peek-idx (the OLD 18px-per-card "shadow steps" offset — see
+      // .stack-card__bg/__inner in globals.css) only belongs to a card
+      // that has actually risen (rise === 0, fully in place): THAT is
+      // the state it was designed for, stacking the thin top strips of
+      // already-passed cards under the current front one. Applying it
+      // while a card is still merely peeking (rise > 0, the first-screen
+      // rest layout) shrinks its own visible sliver by peekIndex*18px —
+      // 0px for card 01 but 54px for card 04 — which is exactly why its
+      // band came out shorter than the others no matter what --peek-h
+      // was set to: the bug was never the svh numbers, it was this
+      // unconditional offset leaking into a state it was never meant
+      // for. Zeroing it out while peeking (or fully off-screen) makes
+      // every card's pre-rise sliver exactly peekH, with nothing left
+      // to cancel.
+      const effectivePeekIdx = rise === 0 ? peekIndex : 0;
+      if (effectivePeekIdx !== lastPeekIdx) {
+        lastPeekIdx = effectivePeekIdx;
+        el!.style.setProperty("--peek-idx", `${effectivePeekIdx}`);
+      }
+    }
+
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(tick);
+    }
+
+    tick();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", tick);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", tick);
+    };
+  }, [ref, index, peekIndex]);
 }
